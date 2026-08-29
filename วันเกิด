@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Survival Shooter - Birthday Surprise</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background-color: #0d0d0d;
+            color: #fff;
+            font-family: 'Tahoma', 'Segoe UI', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+        }
+        canvas {
+            background: linear-gradient(to bottom, #191924, #0a0a0f);
+            display: block;
+            cursor: crosshair;
+        }
+        #card-modal {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 1.5s ease;
+        }
+        .letter {
+            background: #fff9e6;
+            color: #2c2c2c;
+            width: 85%;
+            max-width: 600px;
+            padding: 40px;
+            border-radius: 4px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 0 0 100px rgba(210, 180, 140, 0.2);
+            border: 1px solid #d4c5a9;
+            line-height: 1.8;
+            font-size: 1.05rem;
+            position: relative;
+            transform: translateY(20px);
+            transition: transform 1s ease;
+        }
+        .letter p {
+            text-indent: 2em;
+            text-align: justify;
+        }
+        .letter .emoji {
+            text-align: right;
+            margin-top: 15px;
+            font-size: 1.2rem;
+        }
+        .restart-btn {
+            display: block;
+            margin: 25px auto 0 auto;
+            padding: 10px 25px;
+            background: #8b0000;
+            color: white;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.3s;
+        }
+        .restart-btn:hover {
+            background: #b22222;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="900" height="500"></canvas>
+    
+    <div id="card-modal">
+        <div class="letter" id="letter-box">
+            <p>
+                สุขสันต์วันเกิดค่ะคุณพ่อ...ตลอดเวลาที่ผ่านมา ลูกเห็นพ่อนำทางครอบครัวด้วยความอดทน เสียสละ และมอบความรักให้ลูกอย่างไม่มีเงื่อนไข ทุกข้อนิ้วและทุกหยาดเหงื่อของพ่อคือสิ่งสร้างอนาคตให้ลูกในวันนี้ ขอบคุณที่พ่อเป็นทั้งครู เป็นเพื่อน และเป็นอ้อมกอดที่ปลอดภัยที่สุดเสมอมา ในวันเกิดปีนี้ ลูกไม่มีอะไรจะมอบให้ นอกจากคำสัญญาว่าจะตั้งใจทำหน้าที่ของตัวเองให้ดีที่สุด ให้สมกับที่พ่อเหนื่อยยากเลี้ยงดูมา ขออาราธนาคุณพระศรีรัตนตรัยดลบันดาลให้พ่อมีความสุขในทุกๆ วัน สุขภาพร่างกายแข็งแรง ไร้โรคภัยไข้เจ็บ มีรอยยิ้มและเสียงหัวเราะในบ้านของเราไปนานๆ นะค่ะ รักพ่อที่สุดในโลกเลย
+            </p>
+            <div class="emoji">และก็ขอโทษที่ไม่ได้ให้ตรงเวลานะคะ พอดีลืม...😘</div>
+            <button class="restart-btn" onclick="resetGame()">เล่นใหม่อีกครั้ง</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const cardModal = document.getElementById('card-modal');
+const letterBox = document.getElementById('letter-box');
+
+// สถานะเกม
+let gameState = 'PLAYING'; // PLAYING, DEAD_TEXT, LETTER
+let spawnTimer = 0;
+let enemiesKilled = 0;
+let totalSpawned = 0;
+let deadTextAlpha = 0;
+let stateTimer = 0;
+
+// ผู้เล่น
+const player = {
+    x: 150,
+    y: canvas.height / 2,
+    radius: 20,
+    angle: 0,
+    health: 100
+};
+
+// เมาส์
+const mouse = { x: 0, y: 0 };
+
+// อาร์เรย์เก็บวัตถุ
+let bullets = [];
+let enemies = [];
+
+// Event Listeners
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener('click', () => {
+    if (gameState !== 'PLAYING') return;
+    
+    // ยิงกระสุน
+    const speed = 12;
+    const vx = Math.cos(player.angle) * speed;
+    const vy = Math.sin(player.angle) * speed;
+    
+    bullets.push({
+        x: player.x + Math.cos(player.angle) * 25,
+        y: player.y + Math.sin(player.angle) * 25,
+        vx: vx,
+        vy: vy
+    });
+});
+
+function spawnEnemy() {
+    let spawnRate = 60; // เฟรม
+    let speed = 1.5 + Math.random() * 1;
+
+    // ยิ่งฆ่า/เวลาผ่านไป โจรยิ่งทะลัก
+    if (totalSpawned > 15) spawnRate = 30;
+    if (totalSpawned > 40) spawnRate = 10;
+    if (totalSpawned > 80) spawnRate = 2; // ทะลักเป็นร้อย
+
+    if (spawnTimer % spawnRate === 0) {
+        // เกิดจากฝั่งขวา หรือขอบฟ้า/น้ำ
+        const y = Math.random() * canvas.height;
+        enemies.push({
+            x: canvas.width + 30,
+            y: y,
+            radius: 16,
+            speed: totalSpawned > 80 ? 2.5 : speed,
+            isSurrounding: false
+        });
+        totalSpawned++;
+    }
+}
+
+function update() {
+    if (gameState === 'PLAYING') {
+        // อัปเดตมุมผู้เล่น
+        player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+        // จัดการกระสุน
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            let b = bullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
+
+            // ลบกระสุนออกนอกจอ
+            if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+                bullets.splice(i, 1);
+            }
+        }
+
+        // จัดการโจร
+        spawnTimer++;
+        spawnEnemy();
+
+        let surroundingCount = 0;
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            
+            // คำนวณทิศทางเดินเข้าหาผู้เล่น
+            let dx = player.x - e.x;
+            let dy = player.y - e.y;
+            let dist = Math.hypot(dx, dy);
+
+            // เมื่อเข้าใกล้ตัวผู้เล่น จะล้อมรุมประชิด
+            if (dist > player.radius + 5) {
+                e.x += (dx / dist) * e.speed;
+                e.y += (dy / dist) * e.speed;
+            } else {
+                e.isSurrounding = true;
+                surroundingCount++;
+            }
+
+            // ชนกระสุน
+            for (let j = bullets.length - 1; j >= 0; j--) {
+                let b = bullets[j];
+                let bDist = Math.hypot(b.x - e.x, b.y - e.y);
+                if (bDist < e.radius + 4) {
+                    enemies.splice(i, 1);
+                    bullets.splice(j, 1);
+                    enemiesKilled++;
+                    break;
+                }
+            }
+        }
+
+        // เงื่อนไขแพ้: เมื่อโจรล้อมจนมิด (รุมรุมประชิดเกิน 40 ตัวขึ้นไป)
+        if (surroundingCount > 45) {
+            gameState = 'DEAD_TEXT';
+            stateTimer = 0;
+        }
+    }
+
+    if (gameState === 'DEAD_TEXT') {
+        stateTimer++;
+        if (deadTextAlpha < 1 && stateTimer < 180) {
+            deadTextAlpha += 0.02;
+        }
+        // แสดงคำว่า You are dead อยู่ประมาณ 3.5 วินาที แล้วสลับไปหน้าจดหมาย
+        if (stateTimer > 210) {
+            gameState = 'LETTER';
+            showLetter();
+        }
+    }
+}
+
+function draw() {
+    // ล้างหน้าจอ
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // วาดฉากหลัง (พื้นหลังสนาม)
+    ctx.fillStyle = "#1e222d";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // วาดกระสุน
+    ctx.fillStyle = '#ffe600';
+    bullets.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // วาดผู้เล่น (ตัวเขียว ปืนสีเทา)
+    if (gameState === 'PLAYING') {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.angle);
+        // ปืน
+        ctx.fillStyle = '#777';
+        ctx.fillRect(0, -5, 30, 10);
+        // ตัว
+        ctx.fillStyle = '#2ecc71';
+        ctx.beginPath();
+        ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // วาดโจร (ตัวแดง)
+    enemies.forEach(e => {
+        ctx.fillStyle = '#e74c3c';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+        ctx.fill();
+        // ตาโจร
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(e.x - 3, e.y - 3, 2, 0, Math.PI * 2);
+        ctx.arc(e.x + 3, e.y - 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // วาดเอฟเฟกต์โจรล้อมจนมืดมิด
+    if (gameState === 'PLAYING' || gameState === 'DEAD_TEXT') {
+        let surrounding = enemies.filter(e => e.isSurrounding).length;
+        if (surrounding > 10) {
+            let overlayAlpha = Math.min(1, (surrounding - 10) / 35);
+            ctx.fillStyle = `rgba(0, 0, 0, ${overlayAlpha})`;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+    }
+
+    // วาดข้อความ "You are dead." สีแดงหนา
+    if (gameState === 'DEAD_TEXT') {
+        ctx.save();
+        ctx.globalAlpha = deadTextAlpha;
+        ctx.fillStyle = '#ff0000';
+        ctx.font = 'bold 64px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = '#500';
+        ctx.shadowBlur = 10;
+        ctx.fillText('You are dead.', canvas.width / 2, canvas.height / 2);
+        ctx.restore();
+    }
+}
+
+function showLetter() {
+    cardModal.style.display = 'flex';
+    setTimeout(() => {
+        cardModal.style.opacity = '1';
+        letterBox.style.transform = 'translateY(0)';
+    }, 50);
+}
+
+function resetGame() {
+    gameState = 'PLAYING';
+    bullets = [];
+    enemies = [];
+    spawnTimer = 0;
+    totalSpawned = 0;
+    enemiesKilled = 0;
+    deadTextAlpha = 0;
+    stateTimer = 0;
+    
+    cardModal.style.opacity = '0';
+    letterBox.style.transform = 'translateY(20px)';
+    setTimeout(() => {
+        cardModal.style.display = 'none';
+    }, 500);
+}
+
+// Game Loop
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
+
